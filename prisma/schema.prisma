@@ -1,0 +1,336 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ProductStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum OrderStatus {
+  NEW
+  CONFIRMED
+  CANCELLED
+  SHIPPED
+}
+
+enum Carrier {
+  NOVA_POSHTA
+  UKRPOSHTA
+}
+
+enum PaymentMethod {
+  CASH_ON_DELIVERY
+}
+
+enum AdminRole {
+  OWNER
+  CONTENT
+}
+
+enum ProductionStatus {
+  QUEUED
+  IN_PROGRESS
+  CURING
+  INSPECTION
+  READY
+  CANCELLED
+}
+
+model AdminUser {
+  id                String             @id @default(uuid()) @db.Uuid
+  email             String             @unique
+  passwordHash      String
+  role              AdminRole
+  enabled           Boolean            @default(true)
+  sessions          AdminSession[]
+  audit             AdminAudit[]
+  verifiedLocations ShippingLocation[]
+}
+
+model AdminSession {
+  tokenHash String    @id
+  userId    String    @db.Uuid
+  user      AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime  @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}
+
+model AdminLoginBucket {
+  key       String   @id
+  attempts  Int
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}
+
+model CheckoutRateBucket {
+  key       String   @id
+  attempts  Int
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}
+
+model AdminAudit {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      AdminUser @relation(fields: [userId], references: [id])
+  action    String
+  targetId  String
+  changes   Json
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([targetId, createdAt])
+  @@index([createdAt, id])
+}
+
+model Category {
+  id       String    @id @default(uuid()) @db.Uuid
+  slug     String    @unique
+  name     String
+  products Product[]
+}
+
+model Product {
+  id          String           @id @default(uuid()) @db.Uuid
+  slug        String           @unique
+  name        String
+  description String
+  status      ProductStatus    @default(DRAFT)
+  categoryId  String           @db.Uuid
+  category    Category         @relation(fields: [categoryId], references: [id])
+  variants    ProductVariant[]
+  images      ProductImage[]
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@index([status, categoryId])
+}
+
+model ProductImage {
+  id        String    @id @default(uuid()) @db.Uuid
+  productId String    @db.Uuid
+  product   Product   @relation(fields: [productId], references: [id])
+  alt       String
+  position  Int
+  width     Int
+  height    Int
+  removedAt DateTime? @db.Timestamptz(3)
+
+  @@index([productId, removedAt, position])
+}
+
+model ProductVariant {
+  id                String           @id @default(uuid()) @db.Uuid
+  productId         String           @db.Uuid
+  product           Product          @relation(fields: [productId], references: [id])
+  sku               String           @unique
+  name              String
+  active            Boolean          @default(true)
+  priceKopecks      Int
+  costKopecks       Int?
+  packagingKopecks  Int?
+  availableQuantity Int              @default(0)
+  orderItems        OrderItem[]
+  productionTasks   ProductionTask[]
+
+  @@index([productId, active])
+}
+
+model ProductionTask {
+  id        String           @id @default(uuid()) @db.Uuid
+  variantId String           @db.Uuid
+  variant   ProductVariant   @relation(fields: [variantId], references: [id])
+  quantity  Int
+  accepted  Int?
+  status    ProductionStatus @default(QUEUED)
+  notes     String
+  dueDate   DateTime?        @db.Date
+  createdAt DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@index([status, dueDate, createdAt])
+}
+
+model ShippingLocation {
+  id                String     @id @default(uuid()) @db.Uuid
+  carrier           Carrier
+  providerReference String
+  settlement        String
+  address           String
+  branchNumber      String?
+  enabled           Boolean    @default(false)
+  cashOnDelivery    Boolean    @default(false)
+  verifiedUntil     DateTime   @db.Timestamptz(3)
+  verifiedById      String?    @db.Uuid
+  verifiedBy        AdminUser? @relation(fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@unique([carrier, providerReference])
+  @@index([carrier, enabled, cashOnDelivery, verifiedUntil])
+}
+
+model Order {
+  id                   String                @id @default(uuid()) @db.Uuid
+  idempotencyKey       String                @unique @db.Uuid
+  requestFingerprint   String
+  status               OrderStatus           @default(NEW)
+  paymentMethod        PaymentMethod         @default(CASH_ON_DELIVERY)
+  firstName            String
+  lastName             String
+  phone                String
+  termsVersion         String
+  acceptedAt           DateTime              @db.Timestamptz(3)
+  carrier              Carrier
+  locationReference    String
+  deliveryAddress      String
+  cashOnDelivery       CashOnDeliveryRecord?
+  shipment             ManualShipment?
+  returns              ReturnCase[]
+  items                OrderItem[]
+  createdAt            DateTime              @default(now()) @db.Timestamptz(3)
+  reservationExpiresAt DateTime              @db.Timestamptz(3)
+  promoCode            String?
+  discountKopecks      Int                   @default(0)
+
+  @@index([status, reservationExpiresAt])
+}
+
+model PromoCode {
+  code         String   @id
+  fixedKopecks Int?
+  basisPoints  Int?
+  minimum      Int      @default(0)
+  usageLimit   Int
+  used         Int      @default(0)
+  endsAt       DateTime @db.Timestamptz(3)
+  active       Boolean  @default(true)
+}
+
+model ManualShipment {
+  orderId        String   @id @db.Uuid
+  order          Order    @relation(fields: [orderId], references: [id])
+  carrier        Carrier
+  trackingNumber String
+  dispatchedAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([carrier, trackingNumber])
+}
+
+model OrderItem {
+  id               String         @id @default(uuid()) @db.Uuid
+  orderId          String         @db.Uuid
+  order            Order          @relation(fields: [orderId], references: [id])
+  variantId        String         @db.Uuid
+  variant          ProductVariant @relation(fields: [variantId], references: [id])
+  productName      String
+  variantName      String
+  sku              String
+  quantity         Int
+  unitPriceKopecks Int
+  unitCostKopecks  Int?
+  packagingKopecks Int?
+  returnedLines    ReturnLine[]
+
+  @@unique([orderId, variantId])
+}
+
+model ReturnCase {
+  id          String         @id @default(uuid()) @db.Uuid
+  orderId     String         @db.Uuid
+  order       Order          @relation(fields: [orderId], references: [id])
+  reason      String
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  inspectedAt DateTime?      @db.Timestamptz(3)
+  lines       ReturnLine[]
+  refunds     ManualRefund[]
+
+  @@index([orderId, createdAt])
+}
+
+model ManualRefund {
+  id         String     @id @default(uuid()) @db.Uuid
+  caseId     String     @db.Uuid
+  returnCase ReturnCase @relation(fields: [caseId], references: [id])
+  reference  String
+  amount     Int
+  refundedAt DateTime   @db.Timestamptz(3)
+
+  @@unique([caseId, reference])
+  @@index([refundedAt])
+}
+
+model ReturnLine {
+  caseId      String     @db.Uuid
+  returnCase  ReturnCase @relation(fields: [caseId], references: [id])
+  orderItemId String     @db.Uuid
+  orderItem   OrderItem  @relation(fields: [orderItemId], references: [id])
+  quantity    Int
+  resalable   Int?
+
+  @@id([caseId, orderItemId])
+  @@index([orderItemId])
+}
+
+model StorePage {
+  slug                     String    @id
+  draftTitle               String
+  draftBody                String
+  publishedTitle           String?
+  publishedBody            String?
+  publishedAt              DateTime? @db.Timestamptz(3)
+  draftHeroProductSlug     String?
+  publishedHeroProductSlug String?
+  updatedAt                DateTime  @updatedAt @db.Timestamptz(3)
+}
+
+model OperatingExpense {
+  id       String    @id @default(uuid()) @db.Uuid
+  category String
+  amount   Int
+  note     String
+  paidAt   DateTime  @db.Timestamptz(3)
+  voidedAt DateTime? @db.Timestamptz(3)
+
+  @@index([paidAt, id])
+}
+
+model StoreInquiry {
+  id             String    @id @default(uuid()) @db.Uuid
+  kind           String
+  name           String
+  phone          String
+  details        String
+  consentVersion String
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  closedAt       DateTime? @db.Timestamptz(3)
+
+  @@index([closedAt, createdAt])
+}
+
+model CashOnDeliveryRecord {
+  orderId          String       @id @db.Uuid
+  order            Order        @relation(fields: [orderId], references: [id])
+  expectedKopecks  Int
+  collectedKopecks Int?
+  collectedAt      DateTime?    @db.Timestamptz(3)
+  settlements      Settlement[]
+}
+
+model Settlement {
+  id              String               @id @default(uuid()) @db.Uuid
+  orderId         String               @db.Uuid
+  cashOnDelivery  CashOnDeliveryRecord @relation(fields: [orderId], references: [orderId])
+  carrier         Carrier
+  reference       String
+  settledKopecks  Int
+  deductedKopecks Int                  @default(0)
+  deductionNote   String?
+  settledAt       DateTime             @db.Timestamptz(3)
+
+  @@unique([carrier, reference, orderId])
+}

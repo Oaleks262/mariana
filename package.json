@@ -1,0 +1,40 @@
+{
+  "name": "vovkun-gypsum-studio",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test src/domain/*.test.ts"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "type": "module",
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1185.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "next": "^16.0.0",
+    "pg": "^8.16.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "sharp": "^0.35.5"
+  },
+  "overrides": {
+    "cross-spawn@7": "7.1.1",
+    "effect@3": "3.22.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "dotenv": "^17.0.0",
+    "eslint": "^9",
+    "eslint-config-next": "^16",
+    "prisma": "7.10.1",
+    "typescript": "^5.9"
+  }
+}

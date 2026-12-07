@@ -1,0 +1,11 @@
+.git
+.next
+node_modules
+.env
+.env.*
+!.env.example
+assets/stitch
+*.tsbuildinfo
+backups
+playwright-report
+test-results

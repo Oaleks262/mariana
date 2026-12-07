@@ -1,0 +1,56 @@
+name: Перевірки
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: vovkun_test
+          POSTGRES_PASSWORD: local_ci_only
+          POSTGRES_DB: vovkun_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vovkun_test -d vovkun_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: PostgreSQL
+        env:
+          DATABASE_URL: postgresql://vovkun_test:local_ci_only@127.0.0.1:5432/vovkun_e2e
+          TEST_DATABASE_URL: postgresql://vovkun_test:local_ci_only@127.0.0.1:5432/vovkun_e2e
+        run: |
+          npx prisma migrate deploy
+          node --test tests/orders.integration.ts
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Браузерне оформлення
+        env:
+          TEST_DATABASE_URL: postgresql://vovkun_test:local_ci_only@127.0.0.1:5432/vovkun_e2e
+          E2E_STANDALONE: "1"
+        run: |
+          cp -R .next/static .next/standalone/.next/static
+          npx playwright test
+      - name: Аудит production-залежностей
+        run: npm audit --omit=dev --audit-level=high
