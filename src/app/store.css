@@ -199,6 +199,20 @@ button { cursor: pointer; font: inherit; }
 .cart-icon-button:hover { background: var(--subtle); }
 .store-footer-grid { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 24px; padding-block: 36px; }
 .store-footer-grid p { margin: 10px 0; color: var(--muted); }
+.store-footer-socials { display: flex; flex-wrap: wrap; gap: 8px; }
+.store-footer-socials a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.store-footer-socials a:hover { background: var(--white); text-decoration: underline; }
+.store-footer-socials svg { flex: none; }
 .footer-links { display: grid; justify-items: start; align-content: start; gap: 8px; }
 .footer-links strong { margin-bottom: 4px; }
 .store-faq { display: grid; gap: 8px; max-width: 72ch; }

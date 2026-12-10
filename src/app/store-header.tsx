@@ -56,7 +56,26 @@ export async function StoreFooter({ desktopOnly = false }: { desktopOnly?: boole
   const [legalPages, settings] = await Promise.all([getLegalPages(), checkoutSettings()]);
   const telegram = telegramSupportUrl();
   return <footer className={`site-footer${desktopOnly ? " store-footer-desktop" : ""}`}><div className="shell store-footer-grid">
-    <div><Brand /><p>Гіпсові фігурки, декор та подарункові добірки.</p><a href={studioInstagram}>Instagram майстерні</a></div>
+    <div>
+      <Brand />
+      <p>Гіпсові фігурки, декор та подарункові добірки.</p>
+      <div className="store-footer-socials">
+        <a href={studioInstagram}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="5" />
+            <circle cx="12" cy="12" r="4" />
+            <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+          </svg>
+          Instagram
+        </a>
+        {telegram && <a href={telegram}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m22 3-7.5 18-4.3-7.2L3 10.3 22 3ZM22 3 10.2 13.8" />
+          </svg>
+          Telegram
+        </a>}
+      </div>
+    </div>
     <nav className="footer-links" aria-label="Майстерня"><strong>Майстерня</strong>
       <Link href="/about">Про нас</Link><Link href="/catalog">Каталог</Link><Link href="/blog">Блог</Link><Link href="/contacts">Контакти</Link>
       {settings && <><Link href="/custom-order">Індивідуальні замовлення</Link><Link href="/wholesale">Оптові замовлення</Link></>}
@@ -64,7 +83,6 @@ export async function StoreFooter({ desktopOnly = false }: { desktopOnly?: boole
     <nav className="footer-links" aria-label="Допомога та правила"><strong>Допомога та правила</strong>
       <Link href="/delivery-payment">Доставка й оплата</Link><Link href="/returns">Обмін і повернення</Link><Link href="/faq">Поширені запитання</Link>
       <Link href="/order/tracking">Відстежити замовлення</Link>
-      {telegram && <a href={telegram}>Telegram-бот</a>}
       {legalPages.map(({ slug, title }) => <Link key={slug} href={`/${slug}`}>
         {slug === "privacy" ? "Конфіденційність" : slug === "terms-of-use" ? "Правила користування" : title}
       </Link>)}
