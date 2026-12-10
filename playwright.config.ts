@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import { randomBytes } from "node:crypto";
+import { resolve } from "node:path";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error("Set TEST_DATABASE_URL to a local isolated database named vovkun_e2e.");
@@ -27,6 +28,8 @@ export default defineConfig({
     timeout: 60_000,
     env: {
       DATABASE_URL: url, STORE_CHECKOUT_ENABLED: "1", STORE_INDEXABLE: "0",
+      STORE_CHECKOUT_MODE: "owner",
+      STORAGE_BACKEND: "filesystem", STORAGE_DIRECTORY: resolve("test-results/media-store"),
       HOSTNAME: "127.0.0.1", PORT: "3217",
       STORE_TERMS_VERSION: "browser-test-v1", STORE_TERMS_URL: "https://example.invalid/terms",
       STORE_PRIVACY_URL: "https://example.invalid/privacy", STORE_CHECKOUT_SECRET: randomBytes(32).toString("hex"),

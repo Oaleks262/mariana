@@ -7,8 +7,7 @@ const initialState: CheckoutState = {};
 
 export function GuestForm({ intent, termsUrl, privacyUrl }: { intent: string; termsUrl: string; privacyUrl: string }) {
   const [state, submit, pending] = useActionState(placeGuestOrder, initialState);
-  return <form action={submit} className="guest-form order-line">
-    <h2>Дані отримувача</h2>
+  return <form action={submit} className="guest-form">
     {state.error && <p role="alert">{state.error}</p>}
     <input name="intent" type="hidden" value={intent} />
     <div hidden><label>Сайт<input name="website" tabIndex={-1} autoComplete="off" /></label></div>

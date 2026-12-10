@@ -1,14 +1,16 @@
 import Link from "next/link";
-import Image from "next/image";
 import { notFound } from "next/navigation";
 import { money } from "../../../domain/catalog";
 import { getProduct, previewCatalog } from "../../../server/catalog";
 import { MAX_QUANTITY } from "../../../domain/cart";
 import { PAYMENT_LABEL_UK } from "../../../domain/payment";
-import { changeCart } from "../../cart-actions";
 import { changeWishlist } from "../../wishlist-actions";
 import { readWishlist } from "../../wishlist-state";
 import { publicMetadata, publicSiteOrigin } from "../../../server/seo";
+import { stagingDemoEnabled } from "../../../server/staging-demo";
+import { StoreFooter, StoreHeader } from "../../store-header";
+import { ProductPurchase } from "./product-purchase";
+import { ProductGallery } from "./product-gallery";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -23,6 +25,9 @@ export default async function Product({ params }: { params: Promise<{ slug: stri
   if (!product) notFound();
   const wishlist = await readWishlist();
   const isSaved = wishlist.includes(slug);
+  const demo = previewCatalog || stagingDemoEnabled();
+  const lead = product.variants[0];
+  const price = product.variants.length > 1 ? `Від ${money(lead.priceKopecks)}` : money(lead.priceKopecks);
   const origin = !previewCatalog ? publicSiteOrigin() : null;
   const structured = origin ? {
     "@context": "https://schema.org", "@type": "Product", name: product.name,
@@ -36,36 +41,29 @@ export default async function Product({ params }: { params: Promise<{ slug: stri
     })),
   } : null;
 
-  return <main className="section shell">
+  return <><StoreHeader screen="product" /><main className="section shell product-page">
     {structured && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structured).replace(/</g, "\\u003c") }} />}
-    <p><Link href="/catalog">Каталог</Link> / <Link href={`/catalog/${product.category.slug}`}>{product.category.name}</Link></p>
-    <div className="editorial">
-      {product.images.length ? <div className="product-gallery" aria-label="Фото товару">
-        {product.images.map((image, index) => <a key={image.id} href={`/api/media/${image.id}`} className="gallery-photo">
-          <Image src={`/api/media/${image.id}${index ? "?size=thumb" : ""}`} alt={image.alt}
-            width={image.width} height={image.height} preload={index === 0} unoptimized />
-        </a>)}
-      </div> : <div className="photo" aria-hidden="true" />}
-      <div>{previewCatalog && <p className="eyebrow">Демонстраційний товар</p>}<h1>{product.name}</h1>
-        {product.description && <p>{product.description}</p>}<p>{PAYMENT_LABEL_UK}</p>
-        <form action={changeWishlist}>
-          <input type="hidden" name="product" value={slug} />
-          <button className="text-button" name="operation" value={isSaved ? "remove" : "add"}>
-            {isSaved ? "Видалити з обраного" : "Додати в обране"}
-          </button>
-        </form>
-        {product.variants.map(variant => <section key={variant.id} className="order-line">
-          <h2>{variant.name}</h2>
-          {variant.sku && <p>Артикул: {variant.sku}</p>}
-          <p>{money(variant.priceKopecks)}</p>
-          {variant.availableQuantity > 0 ? <form action={changeCart} className="filters purchase">
-            <input type="hidden" name="slug" value={variant.id} />
-            <input type="hidden" name="mode" value="add" />
-            <label>Кількість<input name="quantity" type="number" min={1} max={Math.min(MAX_QUANTITY, variant.availableQuantity)} defaultValue={1} required /></label>
-            <button className="primary">Додати в кошик</button>
-          </form> : <p>Немає в наявності.</p>}
+    <p className="breadcrumb product-breadcrumb"><Link href="/catalog">Каталог</Link> / <Link href={`/catalog/${product.category.slug}`}>{product.category.name}</Link></p>
+    <div className="product-layout">
+      {product.images.length ? <ProductGallery photos={product.images} demo={demo} /> : <div className="photo" aria-hidden="true" />}
+      <div className="product-info"><div className="product-title">
+        {demo && <span className="store-badge">Демо-товар</span>} <Link className="eyebrow" href={`/catalog/${product.category.slug}`}>{product.category.name}</Link>
+        <h1>{product.name}</h1><p className="display-price">{price} <small>за одиницю</small></p>
+      </div><p className="intro">{product.description}</p>
+        {product.variants.map(variant => <section key={variant.id} className="product-variant">
+          <dl className="product-specs">
+            <div><dt>Варіант</dt><dd>{variant.name}</dd></div>
+            {variant.sku && <div><dt>Артикул</dt><dd>{variant.sku}</dd></div>}
+            <div><dt>Наявність</dt><dd>{variant.availableQuantity > 0 ? "У наявності" : "Немає в наявності"}</dd></div>
+          </dl>
+          {variant.availableQuantity > 0 && <ProductPurchase variantId={variant.id} unitPrice={variant.priceKopecks}
+            max={Math.min(MAX_QUANTITY, variant.availableQuantity)} sticky={product.variants.length === 1} />}
         </section>)}
+        <div className="cod-box"><strong>{PAYMENT_LABEL_UK}</strong><p>Доставка до відділення Нової пошти або Укрпошти. Вартість визначається за тарифом перевізника.</p></div>
+        <form action={changeWishlist}><input type="hidden" name="product" value={slug} />
+          <button className="text-button" name="operation" value={isSaved ? "remove" : "add"}>{isSaved ? "Видалити з обраного" : "Додати в обране"}</button>
+        </form>
       </div>
     </div>
-  </main>;
+  </main><StoreFooter desktopOnly /></>;
 }

@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
+import { normalizedUkrainianPhone } from "../domain/phone.ts";
 import { promoCode, promotionDiscount } from "../domain/promotions.ts";
+import { activeOwnerTermsVersion, lockStoreLaunch } from "./store-launch.ts";
 
 type OrderInput = {
   idempotencyKey: string;
@@ -13,6 +15,7 @@ type OrderInput = {
   lines: { variantId: string; quantity: number; expectedPriceKopecks?: number }[];
   guest?: { phoneKey: string; reservationHours: number };
   promotion?: { code: string; expectedDiscount: number };
+  managedTerms?: boolean;
 };
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,9 +24,8 @@ const reservationTimeMs = 30 * 60 * 1000;
 export class OrderError extends Error {}
 
 export function normalizePhone(value: string) {
-  const compact = value.replace(/[ ()-]/g, "");
-  const normalized = /^0\d{9}$/.test(compact) ? `+38${compact}` : compact.replace(/^380/, "+380");
-  if (!/^\+380\d{9}$/.test(normalized)) throw new OrderError("Вкажіть коректний український номер телефону.");
+  const normalized = normalizedUkrainianPhone(value);
+  if (!normalized) throw new OrderError("Вкажіть коректний український номер телефону.");
   return normalized;
 }
 
@@ -57,6 +59,12 @@ export async function createOrder(db: PrismaClient, input: OrderInput, currentTe
     .digest("hex");
 
   return db.$transaction(async tx => {
+    if (input.managedTerms) {
+      await lockStoreLaunch(tx, true);
+      if (await activeOwnerTermsVersion(tx) !== currentTermsVersion) {
+        throw new OrderError("Оформлення призупинене або умови змінилися. Оновіть сторінку.");
+      }
+    }
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${idempotencyKey}, 0))`;
     const previous = await tx.order.findUnique({ where: { idempotencyKey }, select: { id: true, requestFingerprint: true } });
     if (previous) {
@@ -98,7 +106,7 @@ export async function createOrder(db: PrismaClient, input: OrderInput, currentTe
           active: true,
           priceKopecks: line.expectedPriceKopecks,
           availableQuantity: { gte: line.quantity },
-          product: { status: "PUBLISHED" },
+          product: { status: "PUBLISHED", ...(input.guest ? { NOT: { slug: { startsWith: "demo-vovkun-" } } } : {}) },
         },
         data: { availableQuantity: { decrement: line.quantity } },
       });
@@ -112,6 +120,8 @@ export async function createOrder(db: PrismaClient, input: OrderInput, currentTe
         variantName: variant.name, productName: variant.product.name,
         unitPriceKopecks: variant.priceKopecks, unitCostKopecks: variant.costKopecks,
         packagingKopecks: variant.packagingKopecks,
+        packedLengthMm: variant.packedLengthMm, packedWidthMm: variant.packedWidthMm,
+        packedHeightMm: variant.packedHeightMm, packedWeightGrams: variant.packedWeightGrams,
       });
     }
     if (expectedKopecks < 1 || expectedKopecks > 2_147_483_647) throw new OrderError("Сума замовлення виходить за допустимі межі.");

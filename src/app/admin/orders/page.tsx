@@ -29,7 +29,8 @@ export default async function AdminOrders({ searchParams }: { searchParams: Prom
       id: true, status: true, createdAt: true, reservationExpiresAt: true, carrier: true, deliveryAddress: true,
       firstName: true, lastName: true, phone: true,
       promoCode: true, discountKopecks: true,
-      items: { select: { id: true, productName: true, sku: true, quantity: true, unitPriceKopecks: true } },
+      items: { select: { id: true, productName: true, sku: true, quantity: true, unitPriceKopecks: true,
+        packedLengthMm: true, packedWidthMm: true, packedHeightMm: true, packedWeightGrams: true } },
       cashOnDelivery: { select: { expectedKopecks: true, collectedKopecks: true } },
       shipment: { select: { trackingNumber: true, dispatchedAt: true } },
     },
@@ -55,6 +56,7 @@ export default async function AdminOrders({ searchParams }: { searchParams: Prom
       <p>{carrierNames[order.carrier]} · {order.deliveryAddress}</p>
       <ul>{order.items.map(item => <li key={item.id}>
         {item.productName} ({item.sku}) × {item.quantity} · {money(item.unitPriceKopecks * item.quantity)}
+        {item.packedWeightGrams !== null && <div>Упакована одиниця · {item.packedLengthMm} × {item.packedWidthMm} × {item.packedHeightMm} мм · {item.packedWeightGrams} г</div>}
       </li>)}</ul>
       <p>{PAYMENT_LABEL_UK}</p>
       {order.promoCode && <p>Промокод {order.promoCode} · знижка {money(order.discountKopecks)}</p>}

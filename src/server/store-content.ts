@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { isArticleSlug, isContentKey } from "../domain/store-pages.ts";
+import { launchDocumentSlugs, lockStoreLaunch } from "./store-launch.ts";
 
 type Result = "saved" | "permission" | "invalid" | "conflict";
 
@@ -20,6 +21,7 @@ export async function storePageCommand(db: PrismaClient, actorId: string, input:
       select: { id: true },
     });
     if (!actor) return "permission";
+    if (input.operation !== "draft" && (launchDocumentSlugs as readonly string[]).includes(input.slug)) await lockStoreLaunch(tx);
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${input.slug}, 5))`;
     const previous = await tx.storePage.findUnique({ where: { slug: input.slug } });
     if ((previous?.updatedAt.toISOString() ?? "") !== (input.version ?? "")) return "conflict";

@@ -18,6 +18,79 @@ import { storePageCommand } from "../src/server/store-content.ts";
 import { addProductionTask, advanceProduction } from "../src/server/production.ts";
 import { periodReport, reportPeriod } from "../src/server/admin-period.ts";
 import { saveExpense, voidExpense } from "../src/server/admin-expenses.ts";
+import { handleOrderBotUpdate } from "../src/server/telegram-order-bot.ts";
+import { sendTelegramShipmentNotices } from "../src/server/telegram-shipment-notices.ts";
+import { activeOwnerTermsVersion, changeStoreLaunch, launchDocumentSlugs, loadStoreLaunch } from "../src/server/store-launch.ts";
+
+test("Telegram order history requires the sender's own contact and dispatch queues a single notice", async t => {
+  assert.ok(process.env.TEST_DATABASE_URL);
+  const db = connectDatabase(process.env.TEST_DATABASE_URL);
+  const now = new Date();
+  const chatId = 111222333;
+  const otherChatId = 111222334;
+  const phone = "+380000041010";
+  const otherPhone = "+380000041011";
+  const fixture = {
+    firstName: "Тест", lastName: "Покупець", requestFingerprint: "fixture", termsVersion: "test", acceptedAt: now,
+    reservationExpiresAt: new Date(+now + 86_400_000), carrier: "NOVA_POSHTA" as const, locationReference: "test", deliveryAddress: "Прихована адреса",
+  };
+  const update = (id: number, payload: object, type = "private") => ({
+    message: { from: { id, is_bot: false }, chat: { id, type }, ...payload },
+  });
+  const shared = (number: string, id: number) => ({ contact: { phone_number: number, user_id: id } });
+  const savedEnv = { ...process.env };
+  Object.assign(process.env, {
+    STORE_ORDER_BOT_TOKEN: "123456:fixture-token", STORE_ORDER_BOT_USERNAME: "fixture_order_bot",
+    STORE_ORDER_BOT_WEBHOOK_SECRET: "a".repeat(32), STORE_ORDER_BOT_JOB_SECRET: "b".repeat(32),
+  });
+  try {
+    const first = await db.order.create({ data: { ...fixture, idempotencyKey: randomUUID(), phone, status: "CONFIRMED" } });
+    const second = await db.order.create({ data: { ...fixture, idempotencyKey: randomUUID(), phone } });
+    const foreign = await db.order.create({ data: { ...fixture, idempotencyKey: randomUUID(), phone: otherPhone } });
+    const owner = await db.adminUser.create({ data: { email: `${randomUUID()}@example.invalid`, passwordHash: "fixture", role: "OWNER" } });
+    assert.doesNotMatch((await handleOrderBotUpdate(db, update(chatId, { text: phone })))!.text, new RegExp(first.id));
+    assert.equal(await handleOrderBotUpdate(db, update(chatId, shared(phone, chatId), "group")), null);
+    assert.match((await handleOrderBotUpdate(db, update(otherChatId, shared(phone, chatId))))!.text, /власного акаунта/);
+    const history = await handleOrderBotUpdate(db, update(chatId, shared(phone, chatId)));
+    assert.ok(history);
+    assert.ok(history.text.includes(first.id) && history.text.includes(second.id));
+    assert.ok(history.text.includes("В роботі") && history.text.includes("Сформовано"));
+    assert.ok(!history.text.includes(foreign.id) && !history.text.includes(fixture.deliveryAddress));
+
+    const tracking = `T${randomUUID().replaceAll("-", "").slice(0, 20)}`.toUpperCase();
+    assert.equal(await dispatchOrder(db, owner.id, first.id, tracking), "saved");
+    assert.equal(await dispatchOrder(db, owner.id, first.id, tracking), "saved");
+    assert.equal(await db.telegramShipmentNotice.count({ where: { orderId: first.id } }), 1);
+    assert.match((await handleOrderBotUpdate(db, update(chatId, { text: "/orders" })))!.text, new RegExp(tracking));
+    const push = t.mock.method(globalThis, "fetch", async (url: string, request: RequestInit) => {
+      assert.equal(url, "https://api.telegram.org/bot123456:fixture-token/sendMessage");
+      const body = JSON.parse(String(request.body));
+      assert.equal(body.chat_id, String(chatId));
+      assert.match(body.text, new RegExp(tracking));
+      return Response.json({ ok: true });
+    });
+    const runs = await Promise.all([sendTelegramShipmentNotices(db, process.env.STORE_ORDER_BOT_TOKEN!), sendTelegramShipmentNotices(db, process.env.STORE_ORDER_BOT_TOKEN!)]);
+    assert.equal(runs.reduce((sent, run) => sent + run.sent, 0), 1);
+    assert.equal(push.mock.callCount(), 1);
+    await handleOrderBotUpdate(db, update(chatId, { text: "/stop" }));
+    assert.doesNotMatch((await handleOrderBotUpdate(db, update(chatId, { text: "/orders" })))!.text, new RegExp(tracking));
+  } finally {
+    for (const key of Object.keys(process.env)) if (!(key in savedEnv)) delete process.env[key];
+    Object.assign(process.env, savedEnv);
+    try {
+      const orders = await db.order.findMany({ where: { phone: { in: [phone, otherPhone] } }, select: { id: true } });
+      const ids = orders.map(order => order.id);
+      await db.$transaction([
+        db.telegramOrderContact.deleteMany({ where: { chatId: { in: [String(chatId), String(otherChatId)] } } }),
+        db.adminAudit.deleteMany({ where: { targetId: { in: ids } } }),
+        db.manualShipment.deleteMany({ where: { orderId: { in: ids } } }),
+        db.order.deleteMany({ where: { id: { in: ids } } }),
+      ]);
+    } finally {
+      await db.$disconnect();
+    }
+  }
+});
 
 test("S3 adapter writes, reads and deletes a signed object on a local test server", async () => {
   const objects = new Map<string, Buffer>();
@@ -335,6 +408,81 @@ test("PostgreSQL reserves one unit, deduplicates orders and releases stock once"
     assert.equal(await disableVerifiedBranch(db, actor.id, location.id), true);
     assert.deepEqual(await findVerifiedBranches(db, query), []);
     await assert.rejects(createOrder(db, { ...request, idempotencyKey: randomUUID() }, "test"), /пункт доставки/);
+  } finally {
+    await db.$disconnect();
+  }
+});
+
+test("owner activates checkout only with ready data and orders bind to approved documents", async () => {
+  const url = process.env.TEST_DATABASE_URL;
+  assert.ok(url);
+  const db = connectDatabase(url);
+  try {
+    const owner = await db.adminUser.create({
+      data: { email: `${randomUUID()}@example.invalid`, passwordHash: "fixture", role: "OWNER" },
+    });
+    const editor = await db.adminUser.create({
+      data: { email: `${randomUUID()}@example.invalid`, passwordHash: "fixture", role: "CONTENT" },
+    });
+    assert.equal(await changeStoreLaunch(db, editor.id, "enable"), "permission");
+    assert.equal(await changeStoreLaunch(db, owner.id, "enable"), "incomplete");
+    for (const slug of launchDocumentSlugs) {
+      const page = await db.storePage.findUnique({ where: { slug } });
+      assert.equal(await storePageCommand(db, owner.id, {
+        slug, operation: "draft", title: "Тестовий документ", body: `Погоджена версія документа ${slug}`, version: page?.updatedAt.toISOString(),
+      }), "saved");
+      const draft = await db.storePage.findUniqueOrThrow({ where: { slug } });
+      assert.equal(await storePageCommand(db, owner.id, { slug, operation: "publish", version: draft.updatedAt.toISOString() }), "saved");
+    }
+    const stock = await db.productVariant.create({ data: {
+      sku: randomUUID(), name: "Стандарт", priceKopecks: 12500, availableQuantity: 2,
+      costKopecks: 5400, packagingKopecks: 300, packedLengthMm: 180, packedWidthMm: 120, packedHeightMm: 80, packedWeightGrams: 450,
+      product: { create: {
+        slug: randomUUID(), name: "Тестовий товар", description: "Тест", status: "PUBLISHED",
+        category: { create: { slug: randomUUID(), name: "Тестова категорія" } },
+      } },
+    } });
+    const branch = await saveVerifiedBranch(db, owner.id, {
+      carrier: "NOVA_POSHTA", providerReference: randomUUID(), settlement: "Тестове місто",
+      address: "Тестове відділення", evidence: "Перевірено у тесті",
+    });
+    assert.ok(branch);
+    const ready = await loadStoreLaunch(db);
+    assert.ok(ready.ready && ready.version);
+    assert.equal(await changeStoreLaunch(db, owner.id, "enable", "obsolete"), "changed");
+    assert.equal(await changeStoreLaunch(db, owner.id, "enable", ready.version), "saved");
+    assert.equal(await activeOwnerTermsVersion(db), ready.version);
+    const snapshot = await db.storePolicyRevision.findUniqueOrThrow({ where: { version: ready.version } });
+    const input = {
+      idempotencyKey: randomUUID(), firstName: "Тест", lastName: "Клієнт", phone: "0501112345",
+      acceptedTermsVersion: ready.version, managedTerms: true, locationId: branch.id,
+      lines: [{ variantId: stock.id, quantity: 1, expectedPriceKopecks: 12500 }],
+    };
+    const order = await createOrder(db, input, ready.version);
+    assert.equal((await db.order.findUniqueOrThrow({ where: { id: order.id } })).termsVersion, ready.version);
+    await db.productVariant.update({ where: { id: stock.id }, data: { packedWeightGrams: 500 } });
+    const line = await db.orderItem.findFirstOrThrow({ where: { orderId: order.id } });
+    assert.equal(line.packedWeightGrams, 450);
+    assert.equal(line.packedLengthMm, 180);
+    assert.equal(line.unitCostKopecks, 5400);
+    assert.equal(line.packagingKopecks, 300);
+
+    const privacy = await db.storePage.findUniqueOrThrow({ where: { slug: "privacy" } });
+    assert.equal(await storePageCommand(db, editor.id, {
+      slug: "privacy", operation: "draft", title: "Оновлена політика", body: "Нова версія для тесту", version: privacy.updatedAt.toISOString(),
+    }), "saved");
+    assert.equal(await activeOwnerTermsVersion(db), ready.version);
+    const draft = await db.storePage.findUniqueOrThrow({ where: { slug: "privacy" } });
+    assert.equal(await storePageCommand(db, owner.id, { slug: "privacy", operation: "publish", version: draft.updatedAt.toISOString() }), "saved");
+    assert.equal(await activeOwnerTermsVersion(db), null);
+    await assert.rejects(createOrder(db, { ...input, idempotencyKey: randomUUID() }, ready.version), /оформлення призупинене/i);
+    assert.deepEqual((await db.storePolicyRevision.findUniqueOrThrow({ where: { version: ready.version } })).documents, snapshot.documents);
+    const updated = await loadStoreLaunch(db);
+    assert.ok(updated.version && updated.version !== ready.version);
+    assert.equal(await changeStoreLaunch(db, owner.id, "enable", updated.version), "saved");
+    assert.equal(await activeOwnerTermsVersion(db), updated.version);
+    assert.equal(await changeStoreLaunch(db, owner.id, "pause"), "saved");
+    assert.equal(await activeOwnerTermsVersion(db), null);
   } finally {
     await db.$disconnect();
   }

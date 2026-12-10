@@ -5,5 +5,9 @@ export const products = [
   { slug: "nabir", name: "Подарунковий набір", category: "Подарунки", kopecks: 165000 },
 ] as const;
 
-const formatter = new Intl.NumberFormat("uk-UA", { style: "currency", currency: "UAH", maximumFractionDigits: 2, minimumFractionDigits: 0 });
-export const money = (kopecks: number) => formatter.format(kopecks / 100);
+export function money(kopecks: number) {
+  const absolute = Math.abs(kopecks);
+  const hryvnias = String(Math.trunc(absolute / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
+  const fraction = String(absolute % 100).padStart(2, "0").replace(/0+$/, "");
+  return `${kopecks < 0 ? "-" : ""}${hryvnias}${fraction ? `,${fraction}` : ""}\u00a0₴`;
+}

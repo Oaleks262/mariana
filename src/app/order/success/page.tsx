@@ -1,14 +1,18 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { getDatabase } from "../../../server/db";
-import { checkoutSecret, readOrderReceipt, receiptCookie } from "../../../server/checkout";
+import { checkoutSecret, makeTrackingAccess, readOrderReceipt, receiptCookie } from "../../../server/checkout";
 import { carrierNames } from "../../../server/delivery-directory";
 import { money } from "../../../domain/catalog";
+import { telegramOrderConfig } from "../../../server/telegram-order-config";
+
+export const metadata = { robots: { index: false, follow: false } };
 
 export default async function OrderSuccess() {
   const jar = await cookies();
   const secret = checkoutSecret();
   const token = jar.get(receiptCookie)?.value;
+  const bot = telegramOrderConfig();
   const id = secret && token ? readOrderReceipt(token, secret) : null;
   const order = id ? await getDatabase()?.order.findUnique({
     where: { id },
@@ -27,6 +31,8 @@ export default async function OrderSuccess() {
       {order.cashOnDelivery && <p>Сума за товари: {money(order.cashOnDelivery.expectedKopecks)}</p>}
       <p>Доставку та комісію за післяплату перевізник розраховує окремо.</p>
       <Link href="/order/tracking">Відстежити замовлення</Link>
+      {secret && <p><a href={`/order/tracking#${makeTrackingAccess(order.id, secret)}`}>Приватне посилання на замовлення</a> · збережіть, щоб відкрити з іншого пристрою протягом 45 днів.</p>}
+      {bot && <p><a href={`https://t.me/${bot.username}?start=orders`}>Мої замовлення в Telegram</a></p>}
     </section>}
     <p><Link className="primary" href="/catalog">Продовжити покупки</Link></p>
   </main>;

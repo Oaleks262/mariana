@@ -4,8 +4,29 @@ import { money } from "../../../domain/catalog";
 import { createProduct, createVariant, editProduct, editVariant, saveCategory, setProductStatus } from "../actions";
 import { requireAdmin } from "../session";
 import { editProductImage, uploadProductImage } from "../media-actions";
+import { mediaStorageConfigured } from "../../../server/media-storage";
 
 const statuses = { DRAFT: "Чернетка", PUBLISHED: "Опубліковано", ARCHIVED: "Архів" };
+const formatInputAmount = (amount: number | null | undefined) => amount == null ? "" :
+  `${Math.floor(amount / 100)},${String(amount % 100).padStart(2, "0")}`;
+
+type VariantDetails = {
+  costKopecks: number | null; packagingKopecks: number | null; packedLengthMm: number | null;
+  packedWidthMm: number | null; packedHeightMm: number | null; packedWeightGrams: number | null;
+};
+
+function VariantDetailsFields({ variant }: { variant?: VariantDetails }) {
+  return <fieldset className="filters">
+    <legend>Собівартість та пакування</legend>
+    <label>Собівартість, грн<input name="cost" inputMode="decimal" defaultValue={formatInputAmount(variant?.costKopecks)} /></label>
+    <label>Вартість пакування, грн<input name="packagingCost" inputMode="decimal" defaultValue={formatInputAmount(variant?.packagingKopecks)} /></label>
+    <label>Довжина упакованої одиниці, мм<input name="packedLengthMm" type="number" min="1" max="10000" defaultValue={variant?.packedLengthMm ?? ""} /></label>
+    <label>Ширина упакованої одиниці, мм<input name="packedWidthMm" type="number" min="1" max="10000" defaultValue={variant?.packedWidthMm ?? ""} /></label>
+    <label>Висота упакованої одиниці, мм<input name="packedHeightMm" type="number" min="1" max="10000" defaultValue={variant?.packedHeightMm ?? ""} /></label>
+    <label>Вага упакованої одиниці, г<input name="packedWeightGrams" type="number" min="1" max="1000000" defaultValue={variant?.packedWeightGrams ?? ""} /></label>
+    <p>Вкажіть усі три розміри й вагу разом або залиште ці поля порожніми.</p>
+  </fieldset>;
+}
 const issues: Record<string, string> = {
   input: "Перевірте введені дані.",
   duplicate: "Така адреса або артикул уже існують.",
@@ -23,8 +44,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const query = typeof q === "string" ? q.trim().slice(0, 120) : "";
   const page = typeof rawPage === "string" && /^\d{1,4}$/.test(rawPage) ? Math.max(1, Number(rawPage)) : 1;
   const owner = admin.role === "OWNER";
-  const mediaConfigured = Boolean(process.env.STORAGE_ENDPOINT && process.env.STORAGE_BUCKET &&
-    process.env.STORAGE_ACCESS_KEY && process.env.STORAGE_SECRET_KEY);
+  const mediaConfigured = mediaStorageConfigured();
   const [categories, records] = await Promise.all([
     db.category.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db.product.findMany({
@@ -33,7 +53,11 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       select: {
         id: true, name: true, slug: true, description: true, status: true, categoryId: true,
         images: { where: { removedAt: null }, orderBy: [{ position: "asc" }, { id: "asc" }], select: { id: true, alt: true } },
-        variants: { orderBy: { sku: "asc" }, select: { id: true, name: true, sku: true, priceKopecks: true, availableQuantity: true } },
+        variants: { orderBy: { sku: "asc" }, select: {
+          id: true, name: true, sku: true, priceKopecks: true, availableQuantity: true,
+          ...(owner ? { costKopecks: true, packagingKopecks: true, packedLengthMm: true, packedWidthMm: true,
+            packedHeightMm: true, packedWeightGrams: true } : {}),
+        } },
       },
     }),
   ]);
@@ -109,8 +133,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           {owner && <form action={editVariant} className="filters">
             <input type="hidden" name="id" value={variant.id} />
             <input type="hidden" name="expectedQuantity" value={variant.availableQuantity} />
-            <label>Ціна, грн<input name="price" inputMode="decimal" defaultValue={`${Math.floor(variant.priceKopecks / 100)},${String(variant.priceKopecks % 100).padStart(2, "0")}`} required /></label>
+            <label>Ціна, грн<input name="price" inputMode="decimal" defaultValue={formatInputAmount(variant.priceKopecks)} required /></label>
             <label>Доступний залишок<input name="availableQuantity" inputMode="numeric" defaultValue={variant.availableQuantity} required /></label>
+            <VariantDetailsFields variant={variant} />
             <button className="primary">Зберегти варіант</button>
           </form>}
         </section>)}
@@ -119,6 +144,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <label>Назва варіанта<input name="name" maxLength={120} required /></label>
           <label>Артикул<input name="sku" maxLength={64} required /></label>
           <label>Ціна, грн<input name="price" inputMode="decimal" required /></label>
+          <VariantDetailsFields />
           <button className="primary">Додати варіант</button>
         </form>}
       </details>)}

@@ -1,16 +1,25 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { locationIdValid } from "./delivery-directory.ts";
+import { stagingDemoEnabled } from "./staging-demo.ts";
+import { getDatabase } from "./db.ts";
+import { activeOwnerTermsVersion } from "./store-launch.ts";
 
 export function checkoutSecret() {
   const key = process.env.STORE_CHECKOUT_SECRET;
   return key && Buffer.byteLength(key) >= 32 ? key : null;
 }
 
-export function checkoutSettings() {
+export async function checkoutSettings() {
+  if (stagingDemoEnabled()) return null;
   const { STORE_CHECKOUT_ENABLED, STORE_TERMS_URL, STORE_PRIVACY_URL, STORE_TERMS_VERSION } = process.env;
   const secret = checkoutSecret();
-  if (STORE_CHECKOUT_ENABLED !== "1" || !STORE_TERMS_URL || !STORE_PRIVACY_URL ||
-      !STORE_TERMS_VERSION || STORE_TERMS_VERSION.length > 80 || !secret) return null;
+  if (STORE_CHECKOUT_ENABLED !== "1" || !secret) return null;
+  if (process.env.STORE_CHECKOUT_MODE === "owner") {
+    const db = getDatabase();
+    const termsVersion = db && await activeOwnerTermsVersion(db);
+    return termsVersion ? { secret, termsUrl: "/public-offer", privacyUrl: "/privacy", termsVersion, managed: true } : null;
+  }
+  if (!STORE_TERMS_URL || !STORE_PRIVACY_URL || !STORE_TERMS_VERSION || STORE_TERMS_VERSION.length > 80) return null;
   try {
     for (const link of [STORE_TERMS_URL, STORE_PRIVACY_URL]) {
       const parsed = new URL(link);
@@ -23,6 +32,7 @@ export function checkoutSettings() {
     termsUrl: STORE_TERMS_URL,
     privacyUrl: STORE_PRIVACY_URL,
     termsVersion: `${STORE_TERMS_VERSION}:${policy}`,
+    managed: false,
   };
 }
 

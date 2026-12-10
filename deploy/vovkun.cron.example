@@ -1,4 +1,4 @@
 # Adapt project, secret and backup paths, then install in the deployment user's crontab.
 # The user needs access to Docker and the private backups directory.
 */5 * * * * cd /srv/vovkun && /usr/bin/flock -n /srv/vovkun/locks/maintenance.lock /usr/bin/docker compose --env-file /etc/vovkun/compose.env run --rm --no-deps maintenance
-15 2 * * * cd /srv/vovkun && COMPOSE_ENV_FILES=/etc/vovkun/compose.env /usr/bin/flock -n /srv/vovkun/locks/backup.lock /bin/sh scripts/compose-backup-db.sh /var/backups/vovkun
+15 2 * * * cd /srv/vovkun && VOVKUN_BACKUP_RETENTION_DAYS=14 COMPOSE_ENV_FILES=/etc/vovkun/compose.env /usr/bin/flock -n /srv/vovkun/locks/backup.lock /bin/sh scripts/compose-backup-db.sh /var/backups/vovkun

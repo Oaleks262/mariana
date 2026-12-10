@@ -29,6 +29,7 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
             <Link href="/admin/promotions">Промокоди</Link>
             <Link href="/admin/inquiries">Звернення</Link>
             <Link href="/admin/users">Користувачі</Link>
+            <Link href="/admin/launch">Готовність до запуску</Link>
           </>}
         </nav>
         <form action={logout}><button className="text-button">Вийти</button></form>

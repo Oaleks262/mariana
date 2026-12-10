@@ -3,8 +3,8 @@ import Link from "next/link";
 import { checkoutSettings } from "../server/checkout";
 import { submitInquiry } from "./inquiry-actions";
 
-export function InquiryForm({ kind, saved, issue }: { kind: "CUSTOM" | "WHOLESALE"; saved?: string; issue?: string }) {
-  const settings = checkoutSettings();
+export async function InquiryForm({ kind, saved, issue }: { kind: "CUSTOM" | "WHOLESALE"; saved?: string; issue?: string }) {
+  const settings = await checkoutSettings();
   return <main className="section shell">
     <Link href="/">На головну</Link>
     <h1>{kind === "CUSTOM" ? "Індивідуальні замовлення" : "Оптові замовлення"}</h1>

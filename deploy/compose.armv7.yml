@@ -1,0 +1,47 @@
+name: vovkun-rk-staging
+services:
+  db:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_USER: vovkun_migrate
+      POSTGRES_DB: vovkun_stage
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a private migration password}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "vovkun_migrate", "-d", "vovkun_stage"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 256m
+    cpus: 0.5
+    restart: unless-stopped
+
+  app:
+    image: ${APP_IMAGE:-vovkun-armv7:staging}
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set the private database URL for the app role}
+      STORE_INDEXABLE: "0"
+      STORE_CHECKOUT_ENABLED: "0"
+      STORE_ORDER_BOT_TOKEN: ${STORE_ORDER_BOT_TOKEN:-}
+      STORE_ORDER_BOT_USERNAME: ${STORE_ORDER_BOT_USERNAME:-}
+      STORE_ORDER_BOT_WEBHOOK_SECRET: ${STORE_ORDER_BOT_WEBHOOK_SECRET:-}
+      STORE_ORDER_BOT_JOB_SECRET: ${STORE_ORDER_BOT_JOB_SECRET:-}
+      UV_THREADPOOL_SIZE: 2
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('node:http').get('http://127.0.0.1:3000/api/ready', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      start_period: 60s
+      interval: 30s
+      timeout: 25s
+      retries: 4
+    mem_limit: 384m
+    cpus: 0.75
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  postgres:

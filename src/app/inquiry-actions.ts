@@ -13,7 +13,7 @@ const read = (data: FormData, key: string) => {
 
 export async function submitInquiry(form: FormData) {
   const db = getDatabase();
-  const config = checkoutSettings();
+  const config = await checkoutSettings();
   const kind = form.get("kind");
   const path = kind === "WHOLESALE" ? "/wholesale" : "/custom-order";
   if (!db || !config || (kind !== "WHOLESALE" && kind !== "CUSTOM") || form.get("consent") !== "on" || read(form, "website")) redirect(`${path}?issue=1`);

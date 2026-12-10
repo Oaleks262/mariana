@@ -11,11 +11,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   if (!origin || !db) return [];
   const [products, categories, pages] = await Promise.all([
     db.product.findMany({
-      where: { status: "PUBLISHED", variants: { some: { active: true } } },
+      where: { NOT: { slug: { startsWith: "demo-vovkun-" } }, status: "PUBLISHED", variants: { some: { active: true } } },
       orderBy: { slug: "asc" }, take: 30_000, select: { slug: true },
     }),
     db.category.findMany({
-      where: { products: { some: { status: "PUBLISHED", variants: { some: { active: true } } } } },
+      where: { products: { some: { NOT: { slug: { startsWith: "demo-vovkun-" } }, status: "PUBLISHED", variants: { some: { active: true } } } } },
       orderBy: { slug: "asc" }, take: 5_000, select: { slug: true },
     }),
     db.storePage.findMany({

@@ -10,8 +10,8 @@ import { CART_COOKIE, readCart } from "../storefront-cart";
 export type CheckoutState = { error?: string };
 
 export async function placeGuestOrder(_: CheckoutState, form: FormData): Promise<CheckoutState> {
-  const config = checkoutSettings();
   const db = getDatabase();
+  const config = await checkoutSettings();
   if (!config || !db) return { error: "Оформлення замовлень зараз недоступне." };
   const token = form.get("intent");
   const intent = typeof token === "string" && readCheckoutIntent(token, config.secret);
@@ -36,6 +36,7 @@ export async function placeGuestOrder(_: CheckoutState, form: FormData): Promise
       expectedLocationLabel: intent.locationLabel, acceptedTermsVersion: intent.termsVersion, lines: intent.lines,
       promotion: intent.promotion,
       guest: { phoneKey: guestPhoneKey(phone, config.secret), reservationHours: 24 },
+      managedTerms: config.managed,
     }, config.termsVersion);
   } catch (error) {
     return { error: error instanceof OrderError ? error.message : "Не вдалося отримати підтвердження. Повторіть надсилання цієї форми." };

@@ -1,0 +1,12 @@
+services:
+  app:
+    environment:
+      STORE_STAGING_DEMO: "1"
+      STORE_ORDER_BOT_USERNAME: ${STORE_ORDER_BOT_USERNAME:-}
+      STORE_ORDER_BOT_PREVIEW_SECRET: ${STORE_ORDER_BOT_PREVIEW_SECRET:-}
+      STORE_ORDER_BOT_PREVIEW_UNTIL: ${STORE_ORDER_BOT_PREVIEW_UNTIL:-}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-}
+      STORAGE_DIRECTORY: /var/lib/vovkun/media
+    volumes:
+      - ./demo-media:/run/vovkun-demo:ro
+      - ./media:/var/lib/vovkun/media

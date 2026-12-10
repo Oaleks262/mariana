@@ -6,8 +6,12 @@ export async function GET() {
   const db = getDatabase();
   if (db) {
     try {
-      // A harmless read also checks that the storefront schema exists.
-      await db.product.findFirst({ select: { id: true } });
+      // A harmless read also checks the latest catalog migration.
+      await db.productVariant.findFirst({ select: { packedWeightGrams: true } });
+      if (process.env.STORE_CHECKOUT_MODE === "owner") {
+        await db.storeLaunch.findFirst({ select: { id: true } });
+        await db.storePolicyRevision.findFirst({ select: { version: true } });
+      }
       return Response.json({ status: "ready" }, { headers: { "Cache-Control": "no-store" } });
     } catch {
       // Network or database details must stay private.

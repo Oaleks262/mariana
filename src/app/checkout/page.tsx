@@ -7,12 +7,37 @@ import { checkoutSettings, makeCheckoutIntent } from "../../server/checkout";
 import { promoCode, promotionDiscount } from "../../domain/promotions";
 import { readCart, readCartLines } from "../storefront-cart";
 import { GuestForm } from "./guest-form";
+import { DemoCheckout } from "./demo-checkout";
+import { StoreFooter, StoreHeader } from "../store-header";
+import { stagingDemoEnabled } from "../../server/staging-demo";
+import { telegramPreviewConfig } from "../../server/telegram-order-config";
+import { previewOrderTerms } from "../../server/telegram-order-preview";
 
 export default async function Checkout({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [lines, cart] = await Promise.all([readCartLines(), readCart()]);
+  const cartValid = lines.length > 0 && lines.length === Object.keys(cart).length &&
+    lines.every(line => line.availableQuantity >= line.quantity);
+  const subtotal = lines.reduce((total, line) => total + line.lineTotal, 0);
+
+  if (stagingDemoEnabled()) {
+    const preview = telegramPreviewConfig();
+    const testBot = preview && cartValid ? {
+      username: preview.username,
+      token: makeCheckoutIntent({ locationId: "00000000-0000-4000-8000-000000000000", locationLabel: "Демонстрація",
+        termsVersion: previewOrderTerms,
+        lines: lines.map(line => ({ variantId: line.id, quantity: line.quantity, expectedPriceKopecks: line.kopecks })),
+      }, preview.secret),
+    } : undefined;
+    return <><StoreHeader screen="checkout" /><main className="section shell checkout-page">
+      <h1>Оформлення замовлення</h1>
+      <DemoCheckout lines={lines.map(({ id, name, quantity, lineTotal }) => ({ id, name, quantity, lineTotal }))}
+        subtotal={subtotal} cartValid={cartValid} testBot={testBot} />
+    </main><StoreFooter desktopOnly /></>;
+  }
+
   const params = await searchParams;
   const db = getDatabase();
-  const config = checkoutSettings();
+  const config = await checkoutSettings();
   const carrier = isCarrier(params.carrier) ? params.carrier : "NOVA_POSHTA";
   const settlement = typeof params.settlement === "string" ? params.settlement.trim().slice(0, 80) : "";
   const branchQuery = typeof params.branchQuery === "string" ? params.branchQuery.trim().slice(0, 80) : "";
@@ -27,9 +52,6 @@ export default async function Checkout({ searchParams }: { searchParams: Promise
   const selected = db && lines.length && locationIdValid(params.branch) ? await db.shippingLocation.findFirst({
     where: verifiedBranchWhere(params.branch, carrier), select: { id: true, settlement: true, address: true },
   }) : null;
-  const cartValid = lines.length > 0 && lines.length === Object.keys(cart).length &&
-    lines.every(line => line.availableQuantity >= line.quantity);
-  const subtotal = lines.reduce((total, line) => total + line.lineTotal, 0);
   const promo = db && config && cartValid && code ? await db.promoCode.findUnique({ where: { code } }) : null;
   const discount = promo ? promotionDiscount(promo, subtotal) : null;
   const intent = config && cartValid && selected && (!rawCode || discount) ? makeCheckoutIntent({
@@ -39,15 +61,20 @@ export default async function Checkout({ searchParams }: { searchParams: Promise
   }, config.secret) : null;
   const deliveryLink = (nextPage: number, branch?: string) =>
     `/checkout?${new URLSearchParams({ carrier, settlement, branchQuery, page: String(nextPage), ...(rawCode ? { promo: rawCode } : {}), ...(branch ? { branch } : {}) })}`;
-  return <main className="section shell">
+  return <><StoreHeader screen="checkout" /><main className="section shell checkout-page">
     <h1>Оформлення замовлення</h1>
-    <div className="order-grid">
-      <section><h2>Оплата</h2><p>{PAYMENT_LABEL_UK}</p>
-        <h2>Доставка до відділення</h2>
-        <p>Вартість доставки й комісія за післяплату визначаються за тарифами перевізника та не входять у зазначену суму за товари.</p>
-        {!config && <p>Оформлення замовлень поки недоступне.</p>}
+    <div className="order-grid checkout-grid">
+      <div className="checkout-steps">
+        <section className="order-line checkout-step"><h2>1. Контактні дані</h2>
+          {config && intent ? <GuestForm key={selected?.id} intent={intent} termsUrl={config.termsUrl} privacyUrl={config.privacyUrl} /> :
+            <fieldset className="demo-contacts" disabled><label>Ім’я та прізвище<input placeholder="Ім’я та прізвище" /></label>
+              <label>Телефон<input type="tel" placeholder="+380 XX XXX XX XX" /></label>
+              {config && <p>Спочатку виберіть відділення.</p>}
+            </fieldset>}
+        </section>
+        <section className="order-line checkout-step"><h2>2. Доставка до відділення</h2>
         {canBrowse && <>
-          <form action="/checkout" className="filters">
+          <form action="/checkout" className="catalog-filter-fields delivery-fields">
             {rawCode && <input type="hidden" name="promo" value={rawCode} />}
             <label>Перевізник<select name="carrier" defaultValue={carrier}>
               {Object.entries(carrierNames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
@@ -69,9 +96,11 @@ export default async function Checkout({ searchParams }: { searchParams: Promise
           {params.branch && !selected && <p role="alert">Вибране відділення більше недоступне.</p>}
         </>}
         {lines.length > 0 && !cartValid && <p role="alert">Деякі позиції стали недоступними. Перевірте кошик.</p>}
-        {config && intent && <GuestForm key={selected?.id} intent={intent} termsUrl={config.termsUrl} privacyUrl={config.privacyUrl} />}
-        <Link href="/cart">Повернутися до кошика</Link>
-      </section>
+        </section>
+        <section className="order-line checkout-step"><h2>3. Оплата</h2><div className="cod-box"><strong>{PAYMENT_LABEL_UK}</strong>
+          <p>Вартість доставки й комісія за післяплату визначаються за тарифами перевізника та не входять у зазначену суму за товари.</p>
+        </div></section>
+      </div>
       <aside className="summary"><h2>Підсумок</h2>
         {lines.length ? <>
           <ul>{lines.map(line => <li key={line.id}>{line.name}{line.variant && ` · ${line.variant}`} × {line.quantity} · {money(line.lineTotal)}</li>)}</ul>
@@ -87,7 +116,8 @@ export default async function Checkout({ searchParams }: { searchParams: Promise
           {config && rawCode && !discount && <p role="alert">Промокод недоступний для цього кошика.</p>}
           {discount && <p>Знижка: −{money(discount)} · Післяплата за товари: {money(subtotal - discount)}</p>}
         </> : <p>Ваш кошик порожній.</p>}
+        {!config && <p>Оформлення замовлень поки недоступне.</p>}
       </aside>
     </div>
-  </main>;
+  </main><StoreFooter desktopOnly /></>;
 }

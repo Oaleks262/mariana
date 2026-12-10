@@ -1,0 +1,17 @@
+services:
+  gateway-proxy:
+    image: node:22-bookworm-slim
+    user: ${STAGING_UID:-1000}:${STAGING_GID:-1000}
+    command: ["node", "/proxy.mjs"]
+    volumes:
+      - ./staging-gateway-proxy.mjs:/proxy.mjs:ro
+      - ${STAGING_SOCKET_DIR:?Set the socket directory mounted by Nginx}:/gateway
+    depends_on:
+      app:
+        condition: service_healthy
+    mem_limit: 96m
+    cpus: 0.5
+    read_only: true
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true

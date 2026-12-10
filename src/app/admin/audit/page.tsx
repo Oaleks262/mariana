@@ -11,10 +11,11 @@ const scopes = {
   expense: "Витрати",
   promo: "Промокоди",
   inquiry: "Звернення",
+  checkout: "Приймання замовлень",
 } as const;
 const labels: Record<string, string> = {
   "product.create": "Створено товар", "product.edit": "Змінено товар", "product.status": "Змінено статус товару",
-  "category.create": "Додано категорію", "variant.create": "Додано варіант", "variant.edit": "Змінено ціну або залишок",
+  "category.create": "Додано категорію", "variant.create": "Додано варіант", "variant.edit": "Оновлено дані варіанта",
   "image.upload": "Завантажено фото", "image.save": "Змінено опис фото", "image.cover": "Змінено обкладинку", "image.hide": "Приховано фото",
   "delivery.branch.verify": "Підтверджено відділення", "delivery.branch.disable": "Вимкнено відділення",
   "order.confirm": "Підтверджено замовлення", "order.dispatch": "Зареєстровано відправлення",
@@ -27,6 +28,7 @@ const labels: Record<string, string> = {
   "expense.create": "Записано витрату", "expense.void": "Анульовано витрату",
   "promo.create": "Створено промокод", "promo.stop": "Вимкнено промокод",
   "inquiry.close": "Звернення опрацьовано",
+  "checkout.enable": "Увімкнено приймання замовлень", "checkout.pause": "Призупинено приймання замовлень",
 };
 const dates = new Intl.DateTimeFormat("uk-UA", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Kyiv" });
 const size = 25;
@@ -37,7 +39,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const page = typeof pageParam === "string" && /^\d{1,4}$/.test(pageParam) ? Math.max(1, Number(pageParam)) : 1;
   const scope = typeof scopeParam === "string" && Object.hasOwn(scopes, scopeParam) ? scopeParam as keyof typeof scopes : "";
   const target = typeof targetParam === "string" ? targetParam.trim().slice(0, 70) : "";
-  const targetKey = scope === "promo" ? promoCode(target) : scope === "content" && isContentKey(target) ? target :
+  const targetKey = scope === "promo" ? promoCode(target) : (scope === "content" && isContentKey(target)) || (scope === "checkout" && target === "main") ? target :
     locationIdValid(target) ? target.toLowerCase() : null;
   const valid = !target || targetKey !== null;
   const records = valid ? await db.adminAudit.findMany({

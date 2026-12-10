@@ -5,6 +5,7 @@ export const storePages = {
   contacts: "Контакти",
   faq: "Поширені запитання",
   privacy: "Політика конфіденційності",
+  "terms-of-use": "Правила користування",
   "public-offer": "Публічна оферта",
 } as const;
 

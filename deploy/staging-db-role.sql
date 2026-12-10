@@ -1,0 +1,7 @@
+\getenv app_password VOVKUN_APP_PASSWORD
+SELECT format('CREATE ROLE vovkun_app LOGIN PASSWORD %L', :'app_password')
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'vovkun_app') \gexec
+GRANT CONNECT ON DATABASE vovkun_stage TO vovkun_app;
+GRANT USAGE ON SCHEMA public TO vovkun_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO vovkun_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO vovkun_app;

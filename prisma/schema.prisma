@@ -78,6 +78,14 @@ model CheckoutRateBucket {
   @@index([expiresAt])
 }
 
+model TelegramOrderContact {
+  chatId    String   @id
+  phone     String   @unique
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}
+
 model AdminAudit {
   id        String    @id @default(uuid()) @db.Uuid
   userId    String    @db.Uuid
@@ -136,6 +144,10 @@ model ProductVariant {
   priceKopecks      Int
   costKopecks       Int?
   packagingKopecks  Int?
+  packedLengthMm    Int?
+  packedWidthMm     Int?
+  packedHeightMm    Int?
+  packedWeightGrams Int?
   availableQuantity Int              @default(0)
   orderItems        OrderItem[]
   productionTasks   ProductionTask[]
@@ -198,6 +210,7 @@ model Order {
   discountKopecks      Int                   @default(0)
 
   @@index([status, reservationExpiresAt])
+  @@index([phone, createdAt, id])
 }
 
 model PromoCode {
@@ -217,8 +230,20 @@ model ManualShipment {
   carrier        Carrier
   trackingNumber String
   dispatchedAt   DateTime @default(now()) @db.Timestamptz(3)
+  telegramNotice TelegramShipmentNotice?
 
   @@unique([carrier, trackingNumber])
+}
+
+model TelegramShipmentNotice {
+  orderId       String         @id @db.Uuid
+  shipment      ManualShipment @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+  chatId        String
+  attempts      Int            @default(0)
+  nextAttemptAt DateTime       @default(now()) @db.Timestamptz(3)
+  status        String         @default("QUEUED")
+
+  @@index([status, nextAttemptAt])
 }
 
 model OrderItem {
@@ -234,6 +259,10 @@ model OrderItem {
   unitPriceKopecks Int
   unitCostKopecks  Int?
   packagingKopecks Int?
+  packedLengthMm    Int?
+  packedWidthMm     Int?
+  packedHeightMm    Int?
+  packedWeightGrams Int?
   returnedLines    ReturnLine[]
 
   @@unique([orderId, variantId])
@@ -286,6 +315,20 @@ model StorePage {
   draftHeroProductSlug     String?
   publishedHeroProductSlug String?
   updatedAt                DateTime  @updatedAt @db.Timestamptz(3)
+}
+
+model StoreLaunch {
+  id              String              @id
+  checkoutEnabled Boolean             @default(false)
+  policyVersion   String?
+  policy          StorePolicyRevision? @relation(fields: [policyVersion], references: [version])
+}
+
+model StorePolicyRevision {
+  version    String        @id
+  documents  Json
+  approvedAt DateTime      @default(now()) @db.Timestamptz(3)
+  launch     StoreLaunch[]
 }
 
 model OperatingExpense {

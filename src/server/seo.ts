@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { stagingDemoEnabled } from "./staging-demo";
 
 export function publicSiteOrigin() {
+  if (stagingDemoEnabled()) return null;
   if (process.env.STORE_INDEXABLE !== "1" || !process.env.APP_URL) return null;
   try {
     const parsed = new URL(process.env.APP_URL);
