@@ -8,6 +8,7 @@ import { readCart } from "./storefront-cart";
 import { studioInstagram } from "../domain/store-content";
 import { getLegalPages } from "../server/storefront-content";
 import { checkoutSettings } from "../server/checkout";
+import { telegramSupportUrl } from "../server/telegram-order-config";
 
 function Emblem() {
   return <span className="emblem"><Image src={logo} alt="" loading="eager" unoptimized /></span>;
@@ -53,6 +54,7 @@ export async function StoreHeader({ screen = "store" }: { screen?: "store" | "pr
 
 export async function StoreFooter({ desktopOnly = false }: { desktopOnly?: boolean }) {
   const [legalPages, settings] = await Promise.all([getLegalPages(), checkoutSettings()]);
+  const telegram = telegramSupportUrl();
   return <footer className={`site-footer${desktopOnly ? " store-footer-desktop" : ""}`}><div className="shell store-footer-grid">
     <div><Brand /><p>Гіпсові фігурки, декор та подарункові добірки.</p><a href={studioInstagram}>Instagram майстерні</a></div>
     <nav className="footer-links" aria-label="Майстерня"><strong>Майстерня</strong>
@@ -62,6 +64,7 @@ export async function StoreFooter({ desktopOnly = false }: { desktopOnly?: boole
     <nav className="footer-links" aria-label="Допомога та правила"><strong>Допомога та правила</strong>
       <Link href="/delivery-payment">Доставка й оплата</Link><Link href="/returns">Обмін і повернення</Link><Link href="/faq">Поширені запитання</Link>
       <Link href="/order/tracking">Відстежити замовлення</Link>
+      {telegram && <a href={telegram}>Telegram-бот</a>}
       {legalPages.map(({ slug, title }) => <Link key={slug} href={`/${slug}`}>
         {slug === "privacy" ? "Конфіденційність" : slug === "terms-of-use" ? "Правила користування" : title}
       </Link>)}

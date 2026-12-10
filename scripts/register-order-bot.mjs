@@ -31,9 +31,11 @@ try {
   if (existing.url && existing.url !== webhook) throw new Error("Цей бот уже підключений до іншого вебхука.");
   await call("setMyCommands", { commands: preview ? [
     { command: "start", description: "Перевірити тестове замовлення" },
+    { command: "help", description: "Підтримка" },
   ] : [
     { command: "orders", description: "Мої замовлення" },
     { command: "stop", description: "Від’єднати номер" },
+    { command: "help", description: "Підтримка" },
   ] });
   await call("setWebhook", {
     url: webhook, secret_token: webhookSecret, allowed_updates: ["message"], max_connections: 1,

@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { carrierTracking, orderStatuses, readTelegramMessage } from "../domain/telegram-orders.ts";
 import { carrierNames } from "./delivery-directory.ts";
+import { telegramSupportButton, telegramSupportReply } from "../domain/telegram-support.ts";
 
 const contactLifetime = 30 * 24 * 60 * 60 * 1_000;
 const dateFormat = new Intl.DateTimeFormat("uk-UA", { timeZone: "Europe/Kyiv", dateStyle: "short" });
@@ -20,11 +21,16 @@ export async function handleOrderBotUpdate(db: PrismaClient, update: unknown, no
   const message = readTelegramMessage(update);
   if (!message) return null;
   const { chatId, text, phone, hasContact } = message;
+  const support = telegramSupportReply(chatId, text);
+  if (support) return support;
   const reply = (body: string, verified: boolean) => ({
     method: "sendMessage", chat_id: chatId, text: body, protect_content: true,
     reply_markup: { resize_keyboard: true,
-      keyboard: verified ? [[{ text: orderButton }], [{ text: disconnectButton }]]
-        : [[{ text: "Поділитися своїм номером", request_contact: true }]],
+      keyboard: [
+        ...(verified ? [[{ text: orderButton }], [{ text: disconnectButton }]]
+          : [[{ text: "Поділитися своїм номером", request_contact: true }]]),
+        [{ text: telegramSupportButton }],
+      ],
     },
   });
   const requestContact = "Поділіться номером свого акаунта Telegram, який ви вказали в замовленні. Тоді бот покаже замовлення й зможе повідомити про відправлення. Підтвердження діє 30 днів. Номер можна від’єднати будь-коли.";

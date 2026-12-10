@@ -48,6 +48,9 @@ test("Telegram order history requires the sender's own contact and dispatch queu
     const second = await db.order.create({ data: { ...fixture, idempotencyKey: randomUUID(), phone } });
     const foreign = await db.order.create({ data: { ...fixture, idempotencyKey: randomUUID(), phone: otherPhone } });
     const owner = await db.adminUser.create({ data: { email: `${randomUUID()}@example.invalid`, passwordHash: "fixture", role: "OWNER" } });
+    const support = await handleOrderBotUpdate(db, update(chatId, { text: "/start support" }));
+    assert.match(JSON.stringify(support), /instagram\.com\/vovkun_gypsum_studio/);
+    assert.doesNotMatch(support!.text, new RegExp(first.id));
     assert.doesNotMatch((await handleOrderBotUpdate(db, update(chatId, { text: phone })))!.text, new RegExp(first.id));
     assert.equal(await handleOrderBotUpdate(db, update(chatId, shared(phone, chatId), "group")), null);
     assert.match((await handleOrderBotUpdate(db, update(otherChatId, shared(phone, chatId))))!.text, /власного акаунта/);

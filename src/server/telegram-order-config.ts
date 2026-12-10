@@ -17,3 +17,8 @@ export function telegramPreviewConfig() {
       !until || !(Date.parse(until) > Date.now()) || !username || !/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(username)) return null;
   return { secret, until: new Date(until), username };
 }
+
+export function telegramSupportUrl() {
+  const bot = telegramOrderConfig() ?? telegramPreviewConfig();
+  return bot ? `https://t.me/${bot.username}?start=support` : null;
+}

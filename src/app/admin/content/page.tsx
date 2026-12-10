@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { isStorePage, storePages } from "../../../domain/store-pages";
+import { storeBasics } from "../../../domain/store-content";
 import { requireAdmin } from "../session";
 import { saveStorePage } from "./actions";
 
@@ -15,6 +16,7 @@ export default async function Content({ searchParams }: { searchParams: Promise<
   const slug = tab === "home" || isStorePage(tab) ? tab : "home";
   const titles = { home: "Головна сторінка", ...storePages };
   const page = await db.storePage.findUnique({ where: { slug } });
+  const initialBody = slug === "contacts" || slug === "returns" || slug === "delivery-payment" ? storeBasics[slug].body : "";
   const version = page?.updatedAt.toISOString() ?? "";
   return <main className="section shell">
     <h1>Сторінки сайту</h1>
@@ -29,7 +31,7 @@ export default async function Content({ searchParams }: { searchParams: Promise<
       <form action={saveStorePage} className="guest-form">
         <input type="hidden" name="slug" value={slug} /><input type="hidden" name="version" value={version} />
         <label>Заголовок<input name="title" minLength={3} maxLength={150} defaultValue={page?.draftTitle ?? titles[slug]} required /></label>
-        <label>Текст сторінки<textarea name="body" rows={slug === "home" ? 4 : 12} maxLength={slug === "home" ? 400 : 20000} defaultValue={page?.draftBody ?? ""} required /></label>
+        <label>Текст сторінки<textarea name="body" rows={slug === "home" ? 4 : 12} maxLength={slug === "home" ? 400 : 20000} defaultValue={page?.draftBody ?? initialBody} required /></label>
         {slug === "home" && <label>Адреса товару для головного фото (частина після /product/)
           <input name="hero" maxLength={64} defaultValue={page?.draftHeroProductSlug ?? ""} />
         </label>}
